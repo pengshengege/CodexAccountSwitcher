@@ -6,7 +6,7 @@
 
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-111111?logo=apple)
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white)
-![Version 0.3.1](https://img.shields.io/badge/version-0.3.1-2ea44f)
+![Version 0.3.2](https://img.shields.io/badge/version-0.3.2-2ea44f)
 ![MIT License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -23,6 +23,7 @@ Codex Account Switcher 将不同 Codex 账号的本地登录档安全保存在 M
 | 隔离登录 | 使用独立 `CODEX_HOME` 完成标准浏览器 OAuth，不覆盖当前 Codex 登录 |
 | 一键切换 | 切换前自动归档当前账号，再原子替换 `~/.codex/auth.json` |
 | Session 换机 | 将单个账号的原始 `auth.json` 导出后，在另一台 Mac 导入账号列表，需要时再自行切换 |
+| 账号备注 | 为每个账号保存仅存于本机的用途、项目或提醒备注 |
 | 本地私密存储 | 登录档目录权限为 `0700`、文件权限为 `0600`，并排除系统备份 |
 | 额度监控 | 显示 5 小时 / 7 天等滚动窗口的剩余比例与重置倒计时 |
 | 菜单栏操作 | 查看最低剩余额度、切换账号、导入账号及批量刷新 |
@@ -51,7 +52,7 @@ Codex Account Switcher 将不同 Codex 账号的本地登录档安全保存在 M
 ### macOS 用户直接安装
 
 前往 [Releases](https://github.com/pengshengege/CodexAccountSwitcher/releases/latest) 下载
-`Codex Account Switcher v0.3.1 Universal.dmg`。打开 DMG 后，将应用拖入“应用程序”文件夹即可使用。
+`Codex Account Switcher v0.3.2 Universal.dmg`。打开 DMG 后，将应用拖入“应用程序”文件夹即可使用。
 
 - 支持 macOS 13 Ventura 或更高版本
 - Universal 构建，同时支持 Apple 芯片和 Intel Mac
@@ -100,7 +101,7 @@ open "dist/Codex Account Switcher.app"
 
 ```text
 ~/Library/Application Support/CodexAccountSwitcher/
-├── accounts.json                  # 名称、邮箱、套餐、状态和额度摘要
+├── accounts.json                  # 名称、邮箱、备注、套餐、状态和额度摘要
 └── AuthVault/                     # 原始登录档；目录 0700，文件 0600
 ```
 
