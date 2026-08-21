@@ -280,6 +280,22 @@ public final class AccountLibrary {
         return updated
     }
 
+    public func updateNote(
+        profileID: UUID,
+        note: String,
+        accounts: [AccountProfile]
+    ) throws -> [AccountProfile] {
+        guard let index = accounts.firstIndex(where: { $0.id == profileID }) else {
+            throw SwitcherError.profileNotFound
+        }
+
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        var updated = accounts
+        updated[index].note = trimmed.isEmpty ? nil : trimmed
+        try store.save(updated)
+        return updated
+    }
+
     public func delete(
         profileID: UUID,
         accounts: [AccountProfile]

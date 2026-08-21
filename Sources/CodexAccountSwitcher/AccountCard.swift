@@ -22,6 +22,8 @@ struct AccountCard: View {
     @State private var confirmation: CardConfirmation?
     @State private var showingRename = false
     @State private var renameDraft = ""
+    @State private var showingNote = false
+    @State private var noteDraft = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -116,6 +118,26 @@ struct AccountCard: View {
                 )
 
                 Button {
+                    noteDraft = profile.note ?? ""
+                    showingNote = true
+                } label: {
+                    ZStack(alignment: .topTrailing) {
+                        Image(systemName: "note.text")
+                        if hasNote {
+                            Circle()
+                                .fill(Color.accentColor)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 4, y: -4)
+                        }
+                    }
+                    .foregroundStyle(hasNote ? Color.accentColor : Color.primary)
+                }
+                .buttonStyle(.bordered)
+                .disabled(manager.isAccountOperationInProgress)
+                .accessibilityLabel(hasNote ? "查看或编辑备注" : "添加备注")
+                .help(hasNote ? "查看或编辑备注" : "添加备注")
+
+                Button {
                     manager.check(profile.id)
                 } label: {
                     if isChecking {
@@ -198,6 +220,20 @@ struct AccountCard: View {
                 onSave: {
                     manager.rename(profile.id, to: renameDraft)
                     showingRename = false
+                }
+            )
+        }
+        .sheet(isPresented: $showingNote) {
+            AccountNoteSheet(
+                accountName: profile.displayName,
+                email: profile.email,
+                note: $noteDraft,
+                isSaveDisabled: manager.isAccountOperationInProgress,
+                onCancel: { showingNote = false },
+                onSave: {
+                    if manager.updateNote(profile.id, note: noteDraft) {
+                        showingNote = false
+                    }
                 }
             )
         }
@@ -315,6 +351,10 @@ struct AccountCard: View {
             return "本次检测未完成，请稍后重试；若持续失败，可重新授权这个账号。"
         }
         return error
+    }
+
+    private var hasNote: Bool {
+        profile.note?.isEmpty == false
     }
 }
 
@@ -443,6 +483,71 @@ private struct RenameAccountSheet: View {
         }
         .padding(24)
         .frame(width: 380)
+        .onAppear { focused = true }
+    }
+}
+
+private struct AccountNoteSheet: View {
+    let accountName: String
+    let email: String?
+    @Binding var note: String
+    let isSaveDisabled: Bool
+    let onCancel: () -> Void
+    let onSave: () -> Void
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("账号备注")
+                    .font(.title2.bold())
+                Text([accountName, email].compactMap { $0 }.joined(separator: " · "))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            ZStack(alignment: .topLeading) {
+                if note.isEmpty {
+                    Text("记录账号用途、所属项目、到期提醒等…")
+                        .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 11)
+                        .padding(.vertical, 10)
+                        .allowsHitTesting(false)
+                }
+                TextEditor(text: $note)
+                    .font(.body)
+                    .scrollContentBackground(.hidden)
+                    .padding(6)
+                    .focused($focused)
+            }
+            .frame(minHeight: 130)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color(nsColor: .textBackgroundColor))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(Color.primary.opacity(0.14), lineWidth: 1)
+            )
+
+            Text("备注仅保存在本机，请勿记录密码或登录令牌。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+
+            HStack {
+                Spacer()
+                Button("取消", action: onCancel)
+                    .keyboardShortcut(.cancelAction)
+                Button("保存", action: onSave)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(isSaveDisabled)
+            }
+        }
+        .padding(24)
+        .frame(width: 460)
         .onAppear { focused = true }
     }
 }

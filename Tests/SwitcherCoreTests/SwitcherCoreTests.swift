@@ -65,7 +65,8 @@ final class SwitcherCoreTests: XCTestCase {
             accountIdentifier: "account-456",
             authMode: "chatgpt",
             planType: "plus",
-            fingerprint: String(repeating: "a", count: 64)
+            fingerprint: String(repeating: "a", count: 64),
+            note: "工作账号\n用于演示"
         )
 
         try store.save([profile])
@@ -76,6 +77,83 @@ final class SwitcherCoreTests: XCTestCase {
         XCTAssertEqual(loaded.first?.displayName, profile.displayName)
         XCTAssertEqual(loaded.first?.email, profile.email)
         XCTAssertEqual(loaded.first?.fingerprint, profile.fingerprint)
+        XCTAssertEqual(loaded.first?.note, profile.note)
+    }
+
+    func testProfileStoreLoadsLegacyAccountWithoutNote() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SwitcherLegacyProfileTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = ProfileStore(baseDirectory: directory)
+        let profile = AccountProfile(
+            displayName: "旧版账号",
+            email: "legacy@example.com",
+            accountIdentifier: "account-legacy",
+            authMode: "chatgpt",
+            planType: "plus",
+            fingerprint: String(repeating: "b", count: 64),
+            note: "这个字段将被移除"
+        )
+        try store.save([profile])
+
+        var envelope = try XCTUnwrap(
+            try JSONSerialization.jsonObject(
+                with: Data(contentsOf: store.metadataURL)
+            ) as? [String: Any]
+        )
+        var accounts = try XCTUnwrap(envelope["accounts"] as? [[String: Any]])
+        accounts[0].removeValue(forKey: "note")
+        envelope["accounts"] = accounts
+        try JSONSerialization.data(withJSONObject: envelope)
+            .write(to: store.metadataURL, options: .atomic)
+
+        let loaded = try store.load()
+
+        XCTAssertEqual(loaded.first?.id, profile.id)
+        XCTAssertNil(loaded.first?.note)
+    }
+
+    func testUpdateNoteTrimsAndClearsStoredNote() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SwitcherNoteTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let store = ProfileStore(baseDirectory: directory)
+        let profile = AccountProfile(
+            displayName: "备注测试账号",
+            email: "note@example.com",
+            accountIdentifier: "account-note",
+            authMode: "chatgpt",
+            planType: "plus",
+            fingerprint: String(repeating: "c", count: 64)
+        )
+        let library = AccountLibrary(
+            store: store,
+            vault: FileAuthVault(baseDirectory: directory),
+            legacyKeychain: LegacyAuthSpy(data: Data()),
+            authFile: CodexAuthFileManager(
+                authURL: directory.appendingPathComponent("current/auth.json")
+            )
+        )
+
+        let withNote = try library.updateNote(
+            profileID: profile.id,
+            note: "  项目 A\n到期前检查  ",
+            accounts: [profile]
+        )
+
+        XCTAssertEqual(withNote.first?.note, "项目 A\n到期前检查")
+        XCTAssertEqual(try store.load().first?.note, "项目 A\n到期前检查")
+
+        let cleared = try library.updateNote(
+            profileID: profile.id,
+            note: " \n\t ",
+            accounts: withNote
+        )
+
+        XCTAssertNil(cleared.first?.note)
+        XCTAssertNil(try store.load().first?.note)
     }
 
     func testAuthFileWritesWithPrivatePermissions() throws {
@@ -391,6 +469,7 @@ final class SwitcherCoreTests: XCTestCase {
         let oldIdentity = try CodexAuthInspector.inspect(oldAuthData)
         var existingProfile = makeProfile(identity: oldIdentity)
         existingProfile.displayName = "保留的账号名称"
+        existingProfile.note = "保留这条备注"
 
         let store = ProfileStore(baseDirectory: directory)
         let vault = FileAuthVault(baseDirectory: directory)
@@ -421,6 +500,7 @@ final class SwitcherCoreTests: XCTestCase {
         XCTAssertEqual(outcome.accounts.count, 1)
         XCTAssertEqual(outcome.importedProfile.id, existingProfile.id)
         XCTAssertEqual(outcome.importedProfile.displayName, "保留的账号名称")
+        XCTAssertEqual(outcome.importedProfile.note, "保留这条备注")
         XCTAssertEqual(
             outcome.importedProfile.fingerprint,
             CodexAuthInspector.fingerprint(importedAuthData)
@@ -430,6 +510,7 @@ final class SwitcherCoreTests: XCTestCase {
         let persistedAccounts = try store.load()
         XCTAssertEqual(persistedAccounts.count, 1)
         XCTAssertEqual(persistedAccounts.first?.id, existingProfile.id)
+        XCTAssertEqual(persistedAccounts.first?.note, "保留这条备注")
         XCTAssertEqual(
             persistedAccounts.first?.fingerprint,
             CodexAuthInspector.fingerprint(importedAuthData)
@@ -505,6 +586,66 @@ final class SwitcherCoreTests: XCTestCase {
             existingProfile.id
         )
         XCTAssertEqual(try store.load().count, 2)
+    }
+
+    func testImportedSessionStaysInactiveUntilExplicitSwitch() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SwitcherDeferredActivationTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let currentAuthData = try makeChatGPTAuthData(
+            accountID: "account-current",
+            email: "current@example.com",
+            refreshToken: "refresh-current",
+            sessionMarker: "current"
+        )
+        let importedAuthData = try makeChatGPTAuthData(
+            accountID: "account-imported",
+            email: "imported@example.com",
+            refreshToken: "refresh-imported",
+            sessionMarker: "imported"
+        )
+        let currentProfile = makeProfile(
+            identity: try CodexAuthInspector.inspect(currentAuthData)
+        )
+
+        let store = ProfileStore(baseDirectory: directory)
+        let vault = FileAuthVault(baseDirectory: directory)
+        let authFile = CodexAuthFileManager(
+            authURL: directory.appendingPathComponent("current/auth.json")
+        )
+        let library = AccountLibrary(
+            store: store,
+            vault: vault,
+            legacyKeychain: LegacyAuthSpy(data: Data()),
+            authFile: authFile
+        )
+        try store.save([currentProfile])
+        try vault.store(currentAuthData, for: currentProfile.id)
+        try authFile.writeCurrent(currentAuthData)
+
+        let importOutcome = try library.importAuthData(
+            importedAuthData,
+            into: [currentProfile]
+        )
+
+        XCTAssertEqual(try authFile.readCurrent(), currentAuthData)
+        XCTAssertEqual(
+            library.activeProfileID(in: importOutcome.accounts),
+            currentProfile.id
+        )
+
+        let switchOutcome = try library.switchTo(
+            profileID: importOutcome.importedProfile.id,
+            accounts: importOutcome.accounts
+        )
+
+        XCTAssertEqual(try authFile.readCurrent(), importedAuthData)
+        XCTAssertEqual(
+            library.activeProfileID(in: switchOutcome.accounts),
+            importOutcome.importedProfile.id
+        )
+        XCTAssertEqual(try vault.retrieve(for: currentProfile.id), currentAuthData)
     }
 
     func testImportAuthDataRollsBackVaultWhenStoreSaveFails() throws {

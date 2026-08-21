@@ -74,6 +74,7 @@ public struct AccountProfile: Identifiable, Codable, Equatable, Sendable {
     public var lastError: String?
     public var quota: QuotaSnapshot?
     public var fingerprint: String
+    public var note: String?
 
     public init(
         id: UUID = UUID(),
@@ -87,7 +88,8 @@ public struct AccountProfile: Identifiable, Codable, Equatable, Sendable {
         health: AccountHealth = .unchecked,
         lastError: String? = nil,
         quota: QuotaSnapshot? = nil,
-        fingerprint: String
+        fingerprint: String,
+        note: String? = nil
     ) {
         self.id = id
         self.displayName = displayName
@@ -101,6 +103,7 @@ public struct AccountProfile: Identifiable, Codable, Equatable, Sendable {
         self.lastError = lastError
         self.quota = quota
         self.fingerprint = fingerprint
+        self.note = note
     }
 }
 

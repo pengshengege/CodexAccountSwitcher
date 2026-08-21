@@ -431,6 +431,22 @@ final class AccountManager: ObservableObject {
         }
     }
 
+    @discardableResult
+    func updateNote(_ profileID: UUID, note: String) -> Bool {
+        guard !isAccountOperationInProgress else { return false }
+        do {
+            accounts = try library.updateNote(
+                profileID: profileID,
+                note: note,
+                accounts: accounts
+            )
+            return true
+        } catch {
+            showError(error)
+            return false
+        }
+    }
+
     func delete(_ profileID: UUID) {
         guard !isAccountOperationInProgress else { return }
         do {
