@@ -4,6 +4,52 @@ import XCTest
 @testable import SwitcherCore
 
 final class SwitcherCoreTests: XCTestCase {
+    func testCodexBinaryLocatorPrefersCurrentAppCLIOverLegacyAndNPM() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("CodexBinaryLocatorTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        let legacyApp = directory.appendingPathComponent("Codex.app")
+        let currentApp = directory.appendingPathComponent("ChatGPT.app")
+        let legacyBinary = legacyApp
+            .appendingPathComponent("Contents/Resources/codex")
+        let currentBinary = currentApp
+            .appendingPathComponent(
+                "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+            )
+        let npmBinary = directory.appendingPathComponent("bin/codex")
+        for binary in [legacyBinary, currentBinary, npmBinary] {
+            try FileManager.default.createDirectory(
+                at: binary.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try Data("#!/bin/sh\nexit 0\n".utf8).write(to: binary)
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o755],
+                ofItemAtPath: binary.path
+            )
+        }
+
+        XCTAssertEqual(
+            CodexBinaryLocator.locate(
+                applications: [legacyApp, currentApp],
+                fallbackBinaries: [npmBinary]
+            ),
+            currentBinary
+        )
+        try FileManager.default.setAttributes(
+            [.posixPermissions: 0o644],
+            ofItemAtPath: currentBinary.path
+        )
+        XCTAssertEqual(
+            CodexBinaryLocator.locate(
+                applications: [legacyApp, currentApp],
+                fallbackBinaries: [npmBinary]
+            ),
+            legacyBinary
+        )
+    }
+
     func testAuthInspectorExtractsIdentity() throws {
         let payload: [String: Any] = [
             "email": "demo@example.com",

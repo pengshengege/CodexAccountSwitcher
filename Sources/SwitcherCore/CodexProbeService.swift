@@ -2,27 +2,44 @@ import AppKit
 import Foundation
 
 public enum CodexBinaryLocator {
+    private static let appRelativePaths = [
+        "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+        "Contents/Resources/codex-cli/bin/codex",
+        "Contents/Resources/codex"
+    ]
+
     public static func locate() -> URL? {
-        if let appURL = NSWorkspace.shared.urlForApplication(
-            withBundleIdentifier: "com.openai.codex"
-        ) {
-            let candidate = appURL
-                .appendingPathComponent("Contents/Resources/codex")
-            if FileManager.default.isExecutableFile(atPath: candidate.path) {
-                return candidate
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let applications = [
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex"),
+            URL(fileURLWithPath: "/Applications/ChatGPT.app"),
+            URL(fileURLWithPath: "/Applications/Codex.app"),
+            home.appendingPathComponent("Applications/ChatGPT.app"),
+            home.appendingPathComponent("Applications/Codex.app")
+        ].compactMap { $0 }
+        let fallbackBinaries = [
+            URL(fileURLWithPath: "/opt/homebrew/bin/codex"),
+            URL(fileURLWithPath: "/usr/local/bin/codex"),
+            home.appendingPathComponent(".local/bin/codex")
+        ]
+
+        return locate(applications: applications, fallbackBinaries: fallbackBinaries)
+    }
+
+    static func locate(applications: [URL], fallbackBinaries: [URL]) -> URL? {
+        let fileManager = FileManager.default
+        // The desktop app now bundles a native CLI under codex-cli. Prefer it
+        // over a separately installed npm launcher, which may require Node.
+        for relativePath in appRelativePaths {
+            for application in applications {
+                let candidate = application.appendingPathComponent(relativePath)
+                if fileManager.isExecutableFile(atPath: candidate.path) {
+                    return candidate
+                }
             }
         }
-
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        let candidates = [
-            URL(fileURLWithPath: "/Applications/ChatGPT.app/Contents/Resources/codex"),
-            URL(fileURLWithPath: "/Applications/Codex.app/Contents/Resources/codex"),
-            home.appendingPathComponent("Applications/ChatGPT.app/Contents/Resources/codex"),
-            URL(fileURLWithPath: "/opt/homebrew/bin/codex"),
-            URL(fileURLWithPath: "/usr/local/bin/codex")
-        ]
-        return candidates.first {
-            FileManager.default.isExecutableFile(atPath: $0.path)
+        return fallbackBinaries.first {
+            fileManager.isExecutableFile(atPath: $0.path)
         }
     }
 }
@@ -187,7 +204,7 @@ public final class CodexProbeService {
 
     private static func protocolRequests() -> Data {
         let lines = [
-            "{\"method\":\"initialize\",\"id\":0,\"params\":{\"clientInfo\":{\"name\":\"codex-account-switcher\",\"title\":\"Codex Account Switcher\",\"version\":\"0.3.2\"},\"capabilities\":{\"experimentalApi\":true,\"requestAttestation\":false}}}",
+            "{\"method\":\"initialize\",\"id\":0,\"params\":{\"clientInfo\":{\"name\":\"codex-account-switcher\",\"title\":\"Codex Account Switcher\",\"version\":\"0.3.3\"},\"capabilities\":{\"experimentalApi\":true,\"requestAttestation\":false}}}",
             "{\"method\":\"initialized\"}",
             "{\"method\":\"account/read\",\"id\":1,\"params\":{\"refreshToken\":false}}",
             "{\"method\":\"account/rateLimits/read\",\"id\":2}"

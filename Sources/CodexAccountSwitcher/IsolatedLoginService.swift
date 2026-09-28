@@ -512,7 +512,7 @@ final class IsolatedLoginService {
                     "clientInfo": [
                         "name": "codex-account-switcher",
                         "title": "Codex Account Switcher",
-                        "version": "0.3.2"
+                        "version": "0.3.3"
                     ],
                     "capabilities": [
                         "experimentalApi": true,

@@ -6,7 +6,7 @@
 
 ![macOS 13+](https://img.shields.io/badge/macOS-13%2B-111111?logo=apple)
 ![Swift 5.9](https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white)
-![Version 0.3.2](https://img.shields.io/badge/version-0.3.2-2ea44f)
+![Version 0.3.3](https://img.shields.io/badge/version-0.3.3-2ea44f)
 ![MIT License](https://img.shields.io/badge/license-MIT-blue)
 
 </div>
@@ -52,7 +52,7 @@ Codex Account Switcher 将不同 Codex 账号的本地登录档安全保存在 M
 ### macOS 用户直接安装
 
 前往 [Releases](https://github.com/pengshengege/CodexAccountSwitcher/releases/latest) 下载
-`Codex Account Switcher v0.3.2 Universal.dmg`。打开 DMG 后，将应用拖入“应用程序”文件夹即可使用。
+`Codex Account Switcher v0.3.3 Universal.dmg`。打开 DMG 后，将应用拖入“应用程序”文件夹即可使用。
 
 - 支持 macOS 13 Ventura 或更高版本
 - Universal 构建，同时支持 Apple 芯片和 Intel Mac
