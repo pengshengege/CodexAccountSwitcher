@@ -108,14 +108,18 @@ if [[ -n "${NOTARY_PROFILE}" ]]; then
         "${TEMP_DMG}" \
         --keychain-profile "${NOTARY_PROFILE}" \
         --wait
+    # `staple` validates the ticket as part of its operation. A second
+    # CloudKit lookup can fail transiently even after a successful staple.
     xcrun stapler staple "${TEMP_DMG}"
-    xcrun stapler validate "${TEMP_DMG}"
     xcrun stapler staple "${FINAL_APP}"
-    xcrun stapler validate "${FINAL_APP}"
 fi
 
 ditto "${TEMP_DMG}" "${FINAL_DMG}"
 hdiutil verify "${FINAL_DMG}"
+if [[ -n "${NOTARY_PROFILE}" ]]; then
+    spctl --assess --type open --context context:primary-signature "${FINAL_DMG}"
+    spctl --assess --type execute "${FINAL_APP}"
+fi
 
 echo "Built app: ${FINAL_APP}"
 echo "Built DMG: ${FINAL_DMG}"

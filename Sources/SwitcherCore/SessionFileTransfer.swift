@@ -12,8 +12,15 @@ public enum SessionFileTransfer {
         from url: URL,
         fileManager: FileManager = .default
     ) throws -> Data {
+        guard url.isFileURL, url.pathExtension.lowercased() == "json" else {
+            throw SwitcherError.invalidAuthFile("请拖入本机的 JSON Session 文件")
+        }
+
         do {
             let attributes = try fileManager.attributesOfItem(atPath: url.path)
+            guard attributes[.type] as? FileAttributeType == .typeRegular else {
+                throw SwitcherError.invalidAuthFile("请选择 JSON 文件，不能导入文件夹")
+            }
             if let size = attributes[.size] as? NSNumber,
                size.intValue > maximumFileSize {
                 throw SwitcherError.invalidAuthFile("Session 文件超过 10 MB")

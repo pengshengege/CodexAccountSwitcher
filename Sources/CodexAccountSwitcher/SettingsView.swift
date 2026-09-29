@@ -162,7 +162,7 @@ struct SettingsView: View {
                         HStack {
                             Text("Codex Account Switcher")
                             Spacer()
-                            Text("v0.3.3")
+                            Text("v0.3.4")
                                 .foregroundStyle(.secondary)
                         }
                         Text("这是一个本地账号档案工具，不隶属于 OpenAI。额度数据以 Codex 客户端实际返回为准。")

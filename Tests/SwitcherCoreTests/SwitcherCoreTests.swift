@@ -252,6 +252,88 @@ final class SwitcherCoreTests: XCTestCase {
         XCTAssertEqual(permissions, 0o600)
     }
 
+    func testSessionFileTransferRejectsNonJSONDirectoryAndUnrelatedJSON() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SwitcherDroppedSessionTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+
+        let validAuth = try makeAPIKeyAuthData(apiKey: "fixture-drop-key")
+        let textURL = directory.appendingPathComponent("session.txt")
+        try validAuth.write(to: textURL)
+        XCTAssertThrowsError(try SessionFileTransfer.read(from: textURL))
+
+        let folderURL = directory.appendingPathComponent("folder.json")
+        try FileManager.default.createDirectory(
+            at: folderURL,
+            withIntermediateDirectories: true
+        )
+        XCTAssertThrowsError(try SessionFileTransfer.read(from: folderURL))
+
+        let unrelatedURL = directory.appendingPathComponent("other.json")
+        try Data("{\"name\":\"not a session\"}".utf8).write(to: unrelatedURL)
+        XCTAssertThrowsError(try SessionFileTransfer.read(from: unrelatedURL))
+
+        let oversizedURL = directory.appendingPathComponent("oversized.json")
+        try Data(repeating: 0, count: SessionFileTransfer.maximumFileSize + 1)
+            .write(to: oversizedURL)
+        XCTAssertThrowsError(try SessionFileTransfer.read(from: oversizedURL))
+    }
+
+    func testRepeatedFileImportUpdatesExistingAccountWithoutSwitching() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("SwitcherRepeatedDropTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+
+        let authURL = directory.appendingPathComponent("current/auth.json")
+        let authFile = CodexAuthFileManager(authURL: authURL)
+        let currentData = try makeChatGPTAuthData(
+            accountID: "current-account",
+            email: "current@example.com",
+            refreshToken: "current-refresh",
+            sessionMarker: "current"
+        )
+        try authFile.writeCurrent(currentData)
+
+        let library = AccountLibrary(
+            store: ProfileStore(baseDirectory: directory),
+            vault: FileAuthVault(baseDirectory: directory),
+            legacyKeychain: LegacyAuthSpy(data: Data()),
+            authFile: authFile
+        )
+        let sourceURL = directory.appendingPathComponent("other-auth.json")
+        let sourceData = try makeChatGPTAuthData(
+            accountID: "imported-account",
+            email: "imported@example.com",
+            refreshToken: "imported-refresh",
+            sessionMarker: "imported"
+        )
+        try sourceData.write(to: sourceURL)
+
+        let first = try library.importAuthData(
+            SessionFileTransfer.read(from: sourceURL),
+            into: []
+        )
+        let repeated = try library.importAuthData(
+            SessionFileTransfer.read(from: sourceURL),
+            into: first.accounts
+        )
+
+        XCTAssertFalse(first.replacedExistingProfile)
+        XCTAssertTrue(repeated.replacedExistingProfile)
+        XCTAssertEqual(repeated.accounts.count, 1)
+        XCTAssertEqual(repeated.importedProfile.id, first.importedProfile.id)
+        XCTAssertNil(library.activeProfileID(in: repeated.accounts))
+        XCTAssertEqual(try authFile.readCurrent(), currentData)
+    }
+
     func testSessionFileTransferRejectsInvalidAuthWithoutCreatingExport() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("SwitcherInvalidSessionTests-\(UUID().uuidString)")

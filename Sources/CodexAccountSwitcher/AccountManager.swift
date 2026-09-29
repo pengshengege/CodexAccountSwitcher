@@ -170,12 +170,38 @@ final class AccountManager: ObservableObject {
             return
         }
 
+        beginSessionImport(from: sourceURL)
+    }
+
+    func importSessionFile(from sourceURL: URL) {
+        guard !isAccountOperationInProgress else {
+            reportSessionDropIssue("请等待当前账号操作完成后再导入。")
+            return
+        }
+        isImporting = true
+        beginSessionImport(from: sourceURL)
+    }
+
+    private func beginSessionImport(from sourceURL: URL) {
+        guard sourceURL.isFileURL,
+              sourceURL.pathExtension.lowercased() == "json" else {
+            isImporting = false
+            reportSessionDropIssue("请拖入本机的 JSON Session 文件。")
+            return
+        }
+
         let snapshot = accounts
         let library = library
 
         Task {
             do {
                 let outcome = try await Task.detached(priority: .userInitiated) {
+                    let hasScopedAccess = sourceURL.startAccessingSecurityScopedResource()
+                    defer {
+                        if hasScopedAccess {
+                            sourceURL.stopAccessingSecurityScopedResource()
+                        }
+                    }
                     let data = try SessionFileTransfer.read(from: sourceURL)
                     return try library.importAuthData(
                         data,
@@ -185,20 +211,23 @@ final class AccountManager: ObservableObject {
 
                 accounts = outcome.accounts
                 isImporting = false
-                let resultText = outcome.replacedExistingProfile
-                    ? "\(outcome.importedProfile.displayName) 的 Session 已更新。"
-                    : "\(outcome.importedProfile.displayName) 已加入账号列表。"
                 notice = AppNotice(
                     title: outcome.replacedExistingProfile
-                        ? "Session 已更新"
+                        ? "账号已存在，Session 已更新"
                         : "Session 导入成功",
-                    message: "\(resultText)当前 Codex 登录没有改变。需要使用时，请点击“切换到这个账号”。"
+                    message: outcome.replacedExistingProfile
+                        ? "\(outcome.importedProfile.displayName) 已在账号列表中，没有新增重复账号；其 Session 已更新。当前 Codex 登录没有改变。"
+                        : "\(outcome.importedProfile.displayName) 已加入账号列表。当前 Codex 登录没有改变；需要使用时，请点击“切换到这个账号”。"
                 )
             } catch {
                 isImporting = false
                 showError(error)
             }
         }
+    }
+
+    func reportSessionDropIssue(_ message: String) {
+        notice = AppNotice(title: "无法导入 Session", message: message)
     }
 
     func exportSession(_ profileID: UUID) {

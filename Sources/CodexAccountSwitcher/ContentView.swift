@@ -1,5 +1,6 @@
 import SwiftUI
 import SwitcherCore
+import UniformTypeIdentifiers
 
 private enum AppPage: String, CaseIterable, Identifiable {
     case accounts
@@ -25,6 +26,8 @@ private enum AppPage: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @ObservedObject var manager: AccountManager
     @State private var selectedPage: AppPage = .accounts
+    @State private var isSessionDropTargeted = false
+    @State private var isLoadingDroppedFile = false
 
     var body: some View {
         NavigationSplitView {
@@ -39,6 +42,41 @@ struct ContentView: View {
             }
         }
         .tint(Color(red: 0.12, green: 0.39, blue: 0.94))
+        .onDrop(
+            of: [UTType.fileURL.identifier],
+            isTargeted: $isSessionDropTargeted,
+            perform: handleSessionDrop
+        )
+        .overlay {
+            if isSessionDropTargeted {
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.07))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .strokeBorder(
+                                Color.accentColor,
+                                style: StrokeStyle(lineWidth: 2, dash: [9, 6])
+                            )
+                    }
+                    .overlay {
+                        Label(
+                            manager.isAccountOperationInProgress || isLoadingDroppedFile
+                                ? "请等待当前操作完成"
+                                : "松开以导入 Session JSON",
+                            systemImage: "square.and.arrow.down.fill"
+                        )
+                        .font(.headline)
+                        .padding(.horizontal, 22)
+                        .padding(.vertical, 16)
+                        .background(
+                            .regularMaterial,
+                            in: RoundedRectangle(cornerRadius: 14)
+                        )
+                    }
+                    .padding(12)
+                    .allowsHitTesting(false)
+            }
+        }
         .sheet(
             isPresented: Binding(
                 get: { manager.isolatedLoginState != nil },
@@ -54,6 +92,48 @@ struct ContentView: View {
         ) {
             IsolatedLoginSheet(manager: manager)
         }
+    }
+
+    private func handleSessionDrop(_ providers: [NSItemProvider]) -> Bool {
+        guard providers.count == 1 else {
+            manager.reportSessionDropIssue("一次只能拖入一个 JSON Session 文件，请分别导入。")
+            return false
+        }
+        guard !manager.isAccountOperationInProgress, !isLoadingDroppedFile else {
+            manager.reportSessionDropIssue("请等待当前账号操作完成后再导入。")
+            return false
+        }
+        isLoadingDroppedFile = true
+
+        // Start loading before the drop callback returns, as required by NSItemProvider.
+        providers[0].loadItem(
+            forTypeIdentifier: UTType.fileURL.identifier,
+            options: nil
+        ) { item, error in
+            let sourceURL: URL?
+            if let url = item as? URL {
+                sourceURL = url
+            } else if let data = item as? Data {
+                sourceURL = URL(dataRepresentation: data, relativeTo: nil)
+            } else if let text = item as? String {
+                sourceURL = text.hasPrefix("/")
+                    ? URL(fileURLWithPath: text)
+                    : URL(string: text)
+            } else {
+                sourceURL = nil
+            }
+
+            Task { @MainActor in
+                defer { isLoadingDroppedFile = false }
+                guard error == nil, let sourceURL else {
+                    manager.reportSessionDropIssue("无法读取拖入的文件，请改用“导入 Session”选择文件。")
+                    return
+                }
+                selectedPage = .accounts
+                manager.importSessionFile(from: sourceURL)
+            }
+        }
+        return true
     }
 }
 
@@ -225,6 +305,7 @@ private struct HeaderBar: View {
             }
             .buttonStyle(.bordered)
             .disabled(manager.isAccountOperationInProgress)
+            .help("也可将导出的 auth.json 拖入窗口")
 
             Button {
                 manager.beginIsolatedLogin()
@@ -313,7 +394,7 @@ private struct EmptyAccountsView: View {
                 .foregroundStyle(Color.accentColor)
             Text("还没有账号档案")
                 .font(.title2.bold())
-            Text("已有导出的 auth.json，可直接导入账号列表。\n需要使用时再点击账号卡片切换，不会影响当前登录。")
+            Text("将导出的 auth.json 拖入窗口，或点击导入 Session。\n只加入账号列表；需要使用时再点击切换，不影响当前登录。")
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             HStack(spacing: 10) {
